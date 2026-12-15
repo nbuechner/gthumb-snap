@@ -1,6 +1,12 @@
 name: gthumb-unofficial
+title: Thumbnails (gThumb, unofficial)
+license: GPL-2.0-or-later
+contact: https://github.com/nbuechner/gthumb-snap/issues
+issues: https://github.com/nbuechner/gthumb-snap/issues
+source-code: https://github.com/nbuechner/gthumb-snap
+website: https://gitlab.gnome.org/GNOME/gthumb
 base: core26
-version: '4.0'
+version: '4.0.3'
 summary: An image viewer and browser utility for the GNOME environment
 description: |
     Thumbnails is an image viewer and browser for the GNOME Desktop. It also includes an importer tool for transferring photos from cameras.
@@ -18,42 +24,77 @@ slots:
       name: org.gnome.gthumb
 
 layout:
-  /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/gthumb/extensions:
-    symlink: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/gthumb/extensions
   /usr/share/gthumb:
     symlink: $SNAP/usr/share/gthumb
   /usr/share/help:
     symlink: $SNAP/usr/share/help
+  # gthumb spawns its video-thumbnailer helper from the compiled-in
+  # PRIVEXECDIR (/usr/libexec/gthumb)
+  /usr/libexec/gthumb:
+    symlink: $SNAP/usr/libexec/gthumb
 
 apps:
-  gthumb:
+  # App name must equal the snap name: Ubuntu 26.04's Settings → Apps builds
+  # a broken portal ID ("snap.<snap><app>", no separator) when they differ
+  # and then shows no snap permission switches. Also gives a plain
+  # `gthumb-unofficial` command.
+  gthumb-unofficial:
     command: usr/bin/gthumb
+    command-chain: [bin/check-interfaces]
     desktop: usr/share/applications/org.gnome.gthumb.desktop
-    plugs: [home, x11, desktop, desktop-legacy, removable-media, network]
+    plugs: [home, x11, desktop, desktop-legacy, removable-media, mount-observe, network]
     extensions: [gnome]
     slots: [dbus-gthumb]
     environment:
        DISABLE_WAYLAND: 1
        GIO_MODULE_DIR: ""
+       # libheif looks for its decoder plugins (libde265, aom) in the host
+       # path /usr/lib/<triplet>/libheif/plugins, which doesn't exist in the
+       # sandbox; without them HEIC/AVIF decoding fails with "Unspecified".
+       LIBHEIF_PLUGIN_PATH: $SNAP/gnome-platform/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libheif/plugins
 
 parts:
   main:
-    source: https://download.gnome.org/sources/gthumb/4.0/gthumb-4.0.tar.xz
+    source: https://download.gnome.org/sources/gthumb/4.0/gthumb-4.0.3.tar.xz
     plugin: meson
     meson-parameters: [--prefix=/usr]
 
-    override-pull: |
-       craftctl default
-       # Fix a crash (segfault via g_variant_new_string(NULL) deep inside
-       # libcolord) that occurs when Gdk.Monitor.description is NULL,
-       # which can happen under sandboxed/non-standard display setups.
-       patch -p1 -d "$CRAFT_PART_SRC" < "$CRAFT_PROJECT_DIR/patches/0001-gth-color-manager-fix-null-monitor-name-crash.patch"
-
     stage-packages:
-      - gsettings-desktop-schemas
-      # Bundle missing libraries to avoid "cannot open shared object file" errors
-      - libgstreamer1.0-dev
-      - libexiv2-dev
+      # Only runtime libraries the gnome platform doesn't provide
+      - libexiv2-28
+      # H.264/H.265 etc. decoders for video thumbnails; gnome-platform
+      # doesn't ship gst-libav
+      - gstreamer1.0-libav
+    prime:
+      - -usr/include
+      - -usr/lib/*/pkgconfig
+      - -usr/lib/*/*.a
+      - -usr/share/doc
+      - -usr/share/man
+      - -usr/share/lintian
+      - -usr/share/gir-1.0
+      # Older duplicates of libraries the gnome platform already provides,
+      # pulled in by the -dev stage packages; nothing in the snap uses them.
+      - -usr/lib/*/libcairo.so.*
+      - -usr/lib/*/libcairo-gobject.so.*
+      - -usr/lib/*/libfontconfig.so.*
+      - -usr/lib/*/libgdk_pixbuf-2.0.so.*
+      - -usr/lib/*/libgirepository-2.0.so.*
+      - -usr/lib/*/libharfbuzz.so.*
+      - -usr/lib/*/libpango-1.0.so.*
+      - -usr/lib/*/libpangocairo-1.0.so.*
+      - -usr/lib/*/libpangoft2-1.0.so.*
+      - -usr/lib/*/librsvg-2.so.*
+      # Unused leftovers from gst-libav's dependencies (flite voices etc.)
+      - -usr/lib/*/libcjson_utils.so.*
+      - -usr/lib/*/libfftw3_omp.so.*
+      - -usr/lib/*/libfftw3_threads.so.*
+      - -usr/lib/*/libflite_cmu_grapheme_lang.so.*
+      - -usr/lib/*/libflite_cmu_grapheme_lex.so.*
+      - -usr/lib/*/libflite_cmu_indic_lang.so.*
+      - -usr/lib/*/libflite_cmu_indic_lex.so.*
+      - -usr/lib/*/libflite_cmu_time_awb.so.*
+      - -usr/lib/*/libzvbi-chains.so.*
     build-packages:
       - libraw-dev
       - librsvg2-dev
@@ -71,3 +112,10 @@ parts:
       # the runtime libjpeg-turbo8 (libjpeg.so.8), so build against the same
       # version instead of bundling a second, colliding libjpeg at runtime.
       - libjpeg-turbo8-dev
+
+  launcher:
+    plugin: dump
+    source: snap/local
+    organize:
+      check-interfaces: bin/check-interfaces
+      interfaces-dialog.js: bin/interfaces-dialog.js

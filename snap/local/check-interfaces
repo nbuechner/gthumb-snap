@@ -1,0 +1,64 @@
+#!/bin/sh
+# removable-media and mount-observe are not auto-connected for this snap
+# (store decision: it isn't published by upstream). Tell the user how to
+# connect them, as suggested by the store reviewers.
+#
+# A dialog (interfaces-dialog.js) is shown at startup until both are
+# connected or the user ticks "Don't show this again", which creates the
+# marker. If the dialog can't run, a one-time notification is sent instead.
+
+marker="$SNAP_USER_COMMON/.interfaces-notified"
+missing=""
+for iface in removable-media mount-observe; do
+    snapctl is-connected "$iface" 2>/dev/null || missing="$missing $iface"
+done
+
+if [ -z "$missing" ]; then
+    rm -f "$marker"
+elif [ ! -e "$marker" ]; then
+    cmds=""
+    switches=""
+    for iface in $missing; do
+        cmds="${cmds}sudo snap connect $SNAP_INSTANCE_NAME:$iface
+"
+        # Labels as shown in GNOME Settings → Apps (Ubuntu)
+        case "$iface" in
+            removable-media) label="Read/write files on removable storage devices" ;;
+            mount-observe)   label="Read system mount information and disk quotas" ;;
+        esac
+        switches="${switches}• “$label”
+"
+    done
+    body="To browse and import photos from removable media, open Settings → Apps → Thumbnails and turn on:
+${switches}
+Or run in a terminal:
+$cmds"
+    echo "$SNAP_INSTANCE_NAME: not connected:$missing" >&2
+    printf '%s' "$body" >&2
+
+    gjs="$SNAP/gnome-platform/usr/bin/gjs"
+    dialog="$SNAP/bin/interfaces-dialog.js"
+    if [ -x "$gjs" ] && [ -f "$dialog" ]; then
+        # gjs' own GjsPrivate typelib lives outside the extension's
+        # GI_TYPELIB_PATH
+        gjs_typelibs=$(echo "$SNAP"/gnome-platform/usr/lib/*/gjs/girepository-1.0)
+        # Runs in the foreground: gthumb starts once the dialog is closed,
+        # so its window doesn't cover the dialog.
+        # shellcheck disable=SC2086 # $missing is a word list on purpose
+        GI_TYPELIB_PATH="$gjs_typelibs:$GI_TYPELIB_PATH" \
+            "$gjs" -m "$dialog" "$marker" $missing >/dev/null 2>&1
+    else
+        gdbus=gdbus
+        [ -x "$SNAP/gnome-platform/usr/bin/gdbus" ] && gdbus="$SNAP/gnome-platform/usr/bin/gdbus"
+        "$gdbus" call --session \
+            --dest org.freedesktop.Notifications \
+            --object-path /org/freedesktop/Notifications \
+            --method org.freedesktop.Notifications.Notify \
+            "Thumbnails" "uint32 0" "org.gnome.gthumb" \
+            "USB drives and SD cards are not accessible" \
+            "$body" \
+            "@as []" "@a{sv} {}" "int32 0" >/dev/null 2>&1 && touch "$marker"
+    fi
+fi
+
+exec "$@"
