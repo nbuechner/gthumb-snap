@@ -61,4 +61,13 @@ $cmds"
     fi
 fi
 
+# Make gthumb's "Home" the user's real home folder instead of
+# ~/snap/<name>/<revision>. Config, data and cache stay in the snap's own
+# folders: the gnome extension sets XDG_CONFIG_HOME, XDG_DATA_HOME and
+# XDG_CACHE_HOME explicitly, and the home interface wouldn't allow writing
+# to hidden folders like ~/.config anyway.
+if [ -n "$SNAP_REAL_HOME" ] && [ -d "$SNAP_REAL_HOME" ]; then
+    export HOME="$SNAP_REAL_HOME"
+fi
+
 exec "$@"
