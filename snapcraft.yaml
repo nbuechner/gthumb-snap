@@ -59,6 +59,16 @@ parts:
     plugin: meson
     meson-parameters: [--prefix=/usr]
 
+    override-pull: |
+       craftctl default
+       # Since 4.0.4 meson requires the gstgtk4 pkg-config file, but Ubuntu
+       # doesn't ship one (gstreamer1.0-gtk4 only contains the plugin).
+       # gthumb only loads the gtk4paintablesink element at runtime, and the
+       # gnome platform provides that plugin, so the check can be optional.
+       grep -q "dependency('gstgtk4')" "$CRAFT_PART_SRC/meson.build"
+       sed -i "s/dependency('gstgtk4')/dependency('gstgtk4', required: false)/" \
+           "$CRAFT_PART_SRC/meson.build"
+
     stage-packages:
       # Only runtime libraries the gnome platform doesn't provide
       - libexiv2-28
