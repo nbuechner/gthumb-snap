@@ -6,7 +6,7 @@ issues: https://github.com/nbuechner/gthumb-snap/issues
 source-code: https://github.com/nbuechner/gthumb-snap
 website: https://gitlab.gnome.org/GNOME/gthumb
 base: core26
-version: '4.0.3'
+version: '4.0.4'
 summary: An image viewer and browser utility for the GNOME environment
 description: |
     Thumbnails is an image viewer and browser for the GNOME Desktop. It also includes an importer tool for transferring photos from cameras.
@@ -55,7 +55,7 @@ apps:
 
 parts:
   main:
-    source: https://download.gnome.org/sources/gthumb/4.0/gthumb-4.0.3.tar.xz
+    source: https://download.gnome.org/sources/gthumb/4.0/gthumb-4.0.4.tar.xz
     plugin: meson
     meson-parameters: [--prefix=/usr]
 
